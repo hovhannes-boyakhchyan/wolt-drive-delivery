@@ -1,0 +1,3 @@
+export const WOLT_CURRENCY = 'ILS';
+export const WOLT_SCHEDULED_MIN_LEAD_MINUTES = 60;
+export const WOLT_MAX_PREPARATION_MINUTES = 60;

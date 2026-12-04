@@ -1,0 +1,62 @@
+image: node:26
+
+definitions:
+  services:
+    docker:
+      memory: 3072
+
+pipelines:
+  branches:
+    dev:
+      - step:
+          name: Build & push image to Docker Hub
+          services:
+            - docker
+          script:
+            - export DOCKER_BUILDKIT=1
+            - echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+            - docker build --secret id=NPM_TOKEN --build-arg GIT_SHA="$BITBUCKET_COMMIT" --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$IMAGE_NAME_DEV:$BITBUCKET_COMMIT" -t "$IMAGE_NAME_DEV:latest" .
+            - docker push "$IMAGE_NAME_DEV:$BITBUCKET_COMMIT"
+            - docker push "$IMAGE_NAME_DEV:latest"
+      - step:
+          name: Deploy to CapRover
+          deployment: dev
+          script:
+            - npm install -g caprover@2.3.1
+            - caprover deploy --caproverUrl "$CAPROVER_URL" --appToken "$CAPROVER_APP_TOKEN" --appName "$CAPROVER_APP_NAME" --imageName "$IMAGE_NAME_DEV:$BITBUCKET_COMMIT"
+    stage:
+      - step:
+          name: Build & push image to Docker Hub
+          services:
+            - docker
+          script:
+            - export DOCKER_BUILDKIT=1
+            - echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+            - docker build --secret id=NPM_TOKEN --build-arg GIT_SHA="$BITBUCKET_COMMIT" --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$IMAGE_NAME_STAGE:$BITBUCKET_COMMIT" -t "$IMAGE_NAME_STAGE:latest" .
+            - docker push "$IMAGE_NAME_STAGE:$BITBUCKET_COMMIT"
+            - docker push "$IMAGE_NAME_STAGE:latest"
+      - step:
+          name: Deploy to CapRover
+          deployment: stage
+          script:
+            - npm install -g caprover@2.3.1
+            - caprover deploy --caproverUrl "$CAPROVER_URL" --appToken "$CAPROVER_APP_TOKEN" --appName "$CAPROVER_APP_NAME" --imageName "$IMAGE_NAME_STAGE:$BITBUCKET_COMMIT"
+  custom:
+    prod:
+      - step:
+          name: Build & push image to Docker Hub
+          services:
+            - docker
+          script:
+            - export DOCKER_BUILDKIT=1
+            - echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+            - docker build --secret id=NPM_TOKEN --build-arg GIT_SHA="$BITBUCKET_COMMIT" --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" -t "$IMAGE_NAME_PROD:$BITBUCKET_COMMIT" -t "$IMAGE_NAME_PROD:latest" .
+            - docker push "$IMAGE_NAME_PROD:$BITBUCKET_COMMIT"
+            - docker push "$IMAGE_NAME_PROD:latest"
+      - step:
+          name: Deploy to CapRover
+          deployment: prod
+          trigger: manual
+          script:
+            - npm install -g caprover@2.3.1
+            - caprover deploy --caproverUrl "$CAPROVER_URL" --appToken "$CAPROVER_APP_TOKEN" --appName "$CAPROVER_APP_NAME" --imageName "$IMAGE_NAME_PROD:$BITBUCKET_COMMIT"

@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WoltIntegrationMode {
+  VENUEFUL
+  VENUELESS
+}
+
+enum WoltDeliveryStatus {
+  PENDING
+  ACCEPTED
+  PICKUP_STARTED
+  PICKED_UP
+  DROPOFF_STARTED
+  DELIVERED
+  REJECTED
+  CANCELED
+  FAILED
+}
+
+model WoltMerchantConfig {
+  id             String              @id @default(uuid())
+  businessId     String              @unique @map("business_id")
+  woltMerchantId String              @map("wolt_merchant_id")
+  apiToken       String              @map("api_token")
+  mode           WoltIntegrationMode @default(VENUEFUL)
+  isActive       Boolean             @default(true) @map("is_active")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  locations WoltLocationConfig[]
+
+  @@map("wolt_merchant_configs")
+}
+
+model WoltLocationConfig {
+  id               String   @id @default(uuid())
+  locationId       String   @unique @map("location_id")
+  woltVenueId      String?  @map("wolt_venue_id")
+  merchantConfigId String   @map("merchant_config_id")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  merchantConfig WoltMerchantConfig @relation(fields: [merchantConfigId], references: [id])
+
+  @@map("wolt_location_configs")
+}
+
+model WoltQuote {
+  id                    String    @id @default(uuid())
+  locationId            String    @map("location_id")
+  woltVenueId           String?   @map("wolt_venue_id")
+  woltShipmentPromiseId String?   @unique @map("wolt_shipment_promise_id")
+  fee                   Int
+  validUntil            DateTime? @map("valid_until") @db.Timestamptz(3)
+  scheduledDropoffTime  DateTime? @map("scheduled_dropoff_time") @db.Timestamptz(3)
+  rawResponse           Json?     @map("raw_response")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  deliveries WoltDelivery[]
+
+  @@map("wolt_quotes")
+}
+
+model WoltDelivery {
+  id                         String             @id @default(uuid())
+  dispatchProviderDeliveryId String             @unique @map("dispatch_provider_delivery_id")
+  quoteId                    String             @map("quote_id")
+  locationId                 String             @map("location_id")
+  orderId                    String             @map("order_id")
+  woltVenueId                String?            @map("wolt_venue_id")
+  woltOrderReferenceId       String?            @unique @map("wolt_order_reference_id")
+  trackingUrl                String?            @map("tracking_url")
+  status                     WoltDeliveryStatus @default(PENDING)
+  pickupEta                  DateTime?          @map("pickup_eta") @db.Timestamptz(3)
+  dropoffEta                 DateTime?          @map("dropoff_eta") @db.Timestamptz(3)
+  deliveredAt                DateTime?          @map("delivered_at") @db.Timestamptz(3)
+  statusReason               String?            @map("status_reason")
+  createdAt                  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  quote WoltQuote @relation(fields: [quoteId], references: [id])
+
+  @@map("wolt_deliveries")
+}
+
+model WoltWebhookEvent {
+  id                   String    @id @default(uuid())
+  eventKey             String    @unique @map("event_key")
+  type                 String
+  woltOrderReferenceId String?   @map("wolt_order_reference_id")
+  payload              Json
+  receivedAt           DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt          DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([woltOrderReferenceId])
+  @@map("wolt_webhook_events")
+}
+
+model OutboxEvent {
+  id          String    @id @default(uuid())
+  topic       String
+  key         String    @default("")
+  payload     Json
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error")
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
